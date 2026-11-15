@@ -149,7 +149,8 @@
           ./xremap/configuration.nix
           ./systems/vada/hardware-configuration.nix
           ./systems/vada/configuration.nix
-          ./obs/configuration.nix
+          # ./obs/configuration.nix
+          ./obs-flatpak/configuration.nix
           ./hyprland/configuration.nix
           ./niri/configuration.nix
           ./tailscale/configuration.nix
