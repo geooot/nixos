@@ -29,7 +29,6 @@ Item {
         ["Super+Shift+Ctrl+Arrows", "Move window to monitor"],
         ["Super+Y / Super+Shift+Y", "Cycle workspace layout"],
         ["Super+Shift+M", "Toggle floating"],
-        ["Super+drag to edge", "Snap floating window to half"],
         ["Super+Alt+Left/Right", "Snap floating window to half"],
         ["Super+Shift+H", "Minimize"],
         ["Super+Alt+M", "Restore last minimized"],

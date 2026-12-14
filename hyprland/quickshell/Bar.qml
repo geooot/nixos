@@ -25,13 +25,11 @@ Variants {
         }
 
         // Per-workspace layout modes, written by hyprland.lua to
-        // ~/.local/state/hypr/layouts.json ({ "default": "dwindle", "1": "floating", ... }).
+        // ~/.local/state/hypr/layouts.json ({ "default": "dwindle", "1": "scrolling", ... }).
         property var layouts: ({})
 
         function layoutGlyph(wsId) {
             const mode = bar.layouts[String(wsId)] ?? bar.layouts["default"] ?? "dwindle";
-            if (mode === "floating")
-                return "▲";
             if (mode === "scrolling")
                 return "●";
             return "■";
@@ -121,7 +119,12 @@ Variants {
 
                         MouseArea {
                             anchors.fill: parent
-                            onClicked: wsButton.modelData.activate()
+                            onClicked: {
+                                if (wsButton.modelData.focused)
+                                    Quickshell.execDetached(["hyprctl", "eval", "CycleWorkspaceLayout(1)"]);
+                                else
+                                    wsButton.modelData.activate();
+                            }
                         }
                     }
                 }

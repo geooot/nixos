@@ -5,9 +5,9 @@
 #     substituted in via replaceVars placeholder tokens
 #   - Quickshell provides the bar and the menu (./quickshell/*.qml)
 #   - Keybinds are ported from the niri config in home.nix, adjusted:
-#       Super+H/J/K/L focus, Super+Y cycles workspace layout
-#       (dwindle -> scrolling -> floating, Omarchy-style; `hypr-layout-default`
-#       sets the default), Super+Shift+H minimizes a window to special:minimized
+#       Super+H/J/K/L focus, Super+Y toggles workspace layout
+#       (dwindle / scrolling; `hypr-layout-default` sets the default),
+#       Super+Shift+H minimizes a window to special:minimized
 {
   config,
   pkgs,
@@ -17,31 +17,51 @@ let
   accent = config.lib.stylix.colors.base0D;
   inactive = config.lib.stylix.colors.base03;
 
+  # Bump nixpkgs' hyprshell 4.10.9 -> 4.10.11 for commit 2aef1d3, which fixes
+  # fast Alt/Super+Tab taps leaving the switcher stuck open when the modifier
+  # is released before Tab, plus click-to-focus in switch mode.
+  hyprshell = pkgs.hyprshell.overrideAttrs (old: rec {
+    version = "4.10.11";
+    src = pkgs.fetchFromGitHub {
+      owner = "H3rmt";
+      repo = "hyprshell";
+      tag = "v${version}";
+      hash = "sha256-2asfSD4QgPOx28VCRCLhh65NQ+++RDc4T9v3v6DI5oY=";
+    };
+    cargoDeps = pkgs.rustPlatform.fetchCargoVendor {
+      inherit src;
+      name = "${old.pname}-${version}";
+      hash = "sha256-zmnZsZJSLy3mxuf9dMVP5uDxV0sFkkBCYKuumCFqtJc=";
+    };
+  });
 in
 {
-  home.packages = with pkgs; [
-    quickshell
-    libqalculate # qalc, used by the menu calculator
-    hyprshot
-    hyprshell # Super+Tab window switcher daemon
-    wl-clipboard # wl-copy, used to copy calculator results
-    # Show or set the layout of workspaces without one of their own
-    (writeShellScriptBin "hypr-layout-default" ''
-      case "''${1:-}" in
-        "")
-          mode=$(sed -n 's/.*"default":"\([a-z]*\)".*/\1/p' "''${XDG_STATE_HOME:-$HOME/.local/state}/hypr/layouts.json" 2>/dev/null)
-          echo "''${mode:-dwindle}"
-          ;;
-        dwindle | scrolling | floating)
-          ${pkgs.hyprland}/bin/hyprctl eval "SetDefaultLayout(\"$1\")" >/dev/null
-          ;;
-        *)
-          echo "usage: hypr-layout-default [dwindle|scrolling|floating]" >&2
-          exit 1
-          ;;
-      esac
-    '')
-  ];
+  home.packages =
+    (with pkgs; [
+      quickshell
+      libqalculate # qalc, used by the menu calculator
+      hyprshot
+      wl-clipboard # wl-copy, used to copy calculator results
+      # Show or set the layout of workspaces without one of their own
+      (writeShellScriptBin "hypr-layout-default" ''
+        case "''${1:-}" in
+          "")
+            mode=$(sed -n 's/.*"default":"\([a-z]*\)".*/\1/p' "''${XDG_STATE_HOME:-$HOME/.local/state}/hypr/layouts.json" 2>/dev/null)
+            echo "''${mode:-dwindle}"
+            ;;
+          dwindle | scrolling)
+            ${pkgs.hyprland}/bin/hyprctl eval "SetDefaultLayout(\"$1\")" >/dev/null
+            ;;
+          *)
+            echo "usage: hypr-layout-default [dwindle|scrolling]" >&2
+            exit 1
+            ;;
+        esac
+      '')
+    ])
+    ++ [
+      hyprshell # Super+Tab window switcher daemon (4.10.11)
+    ];
 
   xdg.configFile."hypr/hyprland.lua".source = pkgs.replaceVars ./hyprland.lua {
     kitty = "${pkgs.kitty}/bin/kitty";
@@ -49,7 +69,7 @@ in
     yazi = "${pkgs.yazi}/bin/yazi";
     hyprlock = "${pkgs.hyprlock}/bin/hyprlock";
     quickshell = "${pkgs.quickshell}/bin/qs";
-    hyprshell = "${pkgs.hyprshell}/bin/hyprshell";
+    hyprshell = "${hyprshell}/bin/hyprshell";
     hyprshot = "${pkgs.hyprshot}/bin/hyprshot";
     awwwDaemon = "${pkgs.awww}/bin/awww-daemon";
     dunst = "${pkgs.dunst}/bin/dunst";

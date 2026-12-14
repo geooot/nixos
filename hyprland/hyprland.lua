@@ -46,7 +46,9 @@ hl.config({
       active_border = "rgb(@accent@)",
       inactive_border = "rgb(@inactive@)",
     },
-    resize_on_border = false,
+    resize_on_border = true,
+    extend_border_grab_area = 8,
+    hover_icon_on_border = true,
     allow_tearing = true,
     layout = "dwindle",
   },
@@ -54,7 +56,7 @@ hl.config({
     rounding = 0,
     active_opacity = 1.0,
     inactive_opacity = 1.0,
-    -- Shown only on floating workspaces; see the floating-ws-shadow rule.
+    -- Shown only on floating windows; see the floating-shadow rule.
     shadow = { enabled = true, range = 16, render_power = 3, color = "rgba(00000035)" },
     blur = { enabled = false },
   },
@@ -71,6 +73,10 @@ hl.config({
   misc = {
     disable_hyprland_logo = true,
     disable_splash_rendering = true,
+    -- Allow switching focus to another window when a window is maximized/fullscreen
+    -- (1 = new focused window takes over maximized/fullscreen; matches Omarchy).
+    on_focus_under_fullscreen = 1,
+    focus_on_activate = true,
   },
   xwayland = { force_zero_scaling = true },
 })
@@ -100,27 +106,16 @@ hl.config({
 })
 
 --------------------------------------------
----- WORKSPACE LAYOUTS (Omarchy-style) ----
----- per-workspace: dwindle / scrolling / floating, persisted ----
+---- WORKSPACE LAYOUTS ----
+---- per-workspace: dwindle / scrolling, persisted ----
 --------------------------------------------
-
--- Floating is not a Hyprland layout, so the mode floats the windows
--- themselves. Windows the mode floated carry FLOATED_TAG so leaving the mode
--- tiles only those; every window on a floating workspace carries
--- FLOATING_WS_TAG, which shadows follow. Tags live on the window, so they
--- survive config reloads and follow it between workspaces.
-local FLOATED_TAG = "mode-floated"
-local FLOATING_WS_TAG = "floating-ws"
-local OPENED_TAG = "mode-opened"
-local OPEN_RULE = "floating-open-"
-local LAST_WORKSPACE = 2147483647
 
 local state_dir = (os.getenv("XDG_STATE_HOME") or (home .. "/.local/state")) .. "/hypr"
 os.execute('mkdir -p "' .. state_dir .. '"')
 local layouts_file = state_dir .. "/layouts.json"
 
-local mode_labels = { dwindle = "Tiling", scrolling = "Scrolling", floating = "Floating" }
-local mode_order = { "dwindle", "scrolling", "floating" }
+local mode_labels = { dwindle = "Tiling", scrolling = "Scrolling" }
+local mode_order = { "dwindle", "scrolling" }
 
 -- Workspaces without an entry in `modes` follow `default_mode`.
 local modes = {}
@@ -164,10 +159,6 @@ local function load_modes()
   end
 end
 
-local function tiled_default()
-  return default_mode == "floating" and "dwindle" or default_mode
-end
-
 local function mode_of_id(id)
   id = tonumber(id)
   if id == nil or id < 1 then
@@ -178,179 +169,27 @@ end
 
 local function mode_of(ws)
   if ws == nil then
-    return tiled_default()
+    return default_mode
   end
-  return mode_of_id(ws.id) or tiled_default()
+  return mode_of_id(ws.id) or default_mode
 end
 
 local function work_area(mon)
   local scale = mon.scale or 1
+  local width = math.floor(mon.width / scale)
+  local height = math.floor(mon.height / scale)
+  if (mon.transform or 0) % 2 == 1 then
+    width, height = height, width
+  end
   local res = mon.reserved or {}
   local rleft = res.left or 0
   local rtop = res.top or 0
   return {
-    x = mon.x + rleft,
-    y = mon.y + rtop,
-    w = mon.width / scale - rleft - (res.right or 0),
-    h = mon.height / scale - rtop - (res.bottom or 0),
+    x = (mon.x or 0) + rleft,
+    y = (mon.y or 0) + rtop,
+    w = width - rleft - (res.right or 0),
+    h = height - rtop - (res.bottom or 0),
   }
-end
-
-local function is_offscreen(w)
-  local mon = w.monitor or hl.get_monitor_at_cursor()
-  if mon == nil then
-    return false
-  end
-  local wa = work_area(mon)
-  local cx = w.at.x + w.size.x / 2
-  local cy = w.at.y + w.size.y / 2
-  return cx < wa.x or cx > wa.x + wa.w or cy < wa.y or cy > wa.y + wa.h
-end
-
--- Rule tags are listed with a trailing "*".
-local function has_tag(w, tag)
-  for _, t in ipairs(w.tags or {}) do
-    if t == tag or t == tag .. "*" then
-      return true
-    end
-  end
-  return false
-end
-
-local function set_tag(w, tag, on)
-  if has_tag(w, tag) ~= on then
-    hl.dispatch(hl.dsp.window.tag({ window = w, tag = (on and "+" or "-") .. tag }))
-  end
-end
-
--- Windows already floating on their own (dialogs, float rules, Super+Shift+M)
--- are left unclaimed so they stay floating when the mode ends. Everything is
--- claimed before anything is floated: floating one member of a group floats
--- the rest, which a single pass would then skip and strand.
-local function float_for_mode(windows)
-  local claiming = {}
-  local offscreen = {}
-  for _, w in ipairs(windows) do
-    set_tag(w, FLOATING_WS_TAG, true)
-    if (w.fullscreen or 0) == 0 then
-      if is_offscreen(w) then
-        offscreen[#offscreen + 1] = w
-      end
-      if not w.floating then
-        set_tag(w, FLOATED_TAG, true)
-        claiming[#claiming + 1] = w
-      end
-    end
-  end
-  for _, w in ipairs(claiming) do
-    hl.dispatch(hl.dsp.window.float({ window = w, action = "enable" }))
-  end
-  -- Windows left outside the screen by scrolling would stay there.
-  for _, w in ipairs(offscreen) do
-    hl.dispatch(hl.dsp.window.center({ window = w }))
-  end
-end
-
--- Pinned windows stay floating (tiling would unpin them); fullscreen ones are
--- handled once they leave fullscreen.
-local function tile_for_mode(w)
-  set_tag(w, FLOATING_WS_TAG, false)
-  if not has_tag(w, FLOATED_TAG) or w.pinned or (w.fullscreen or 0) ~= 0 then
-    return
-  end
-  set_tag(w, FLOATED_TAG, false)
-  hl.dispatch(hl.dsp.window.float({ window = w, action = "disable" }))
-end
-
--- Bring windows in line with their workspace's mode. `ws` is passed when a
--- window is still on its way to it. Special workspaces are left alone.
-local function arrange(windows, ws)
-  local floating = {}
-  for _, w in ipairs(windows) do
-    local target = ws or w.workspace
-    local mode = target and mode_of_id(target.id)
-    if mode == "floating" then
-      floating[#floating + 1] = w
-    elseif mode ~= nil then
-      tile_for_mode(w)
-    end
-  end
-  float_for_mode(floating)
-end
-
--- Floating workspaces as id ranges, for the open rules to match.
-local function floating_ranges()
-  local ranges = {}
-  if default_mode == "floating" then
-    local tiled = {}
-    for id, mode in pairs(modes) do
-      if mode ~= "floating" then
-        tiled[#tiled + 1] = id
-      end
-    end
-    table.sort(tiled)
-    local from = 1
-    for _, n in ipairs(tiled) do
-      if n > from then
-        ranges[#ranges + 1] = { from, n - 1 }
-      end
-      from = n + 1
-    end
-    ranges[#ranges + 1] = { from, LAST_WORKSPACE }
-  else
-    for id, mode in pairs(modes) do
-      if mode == "floating" then
-        ranges[#ranges + 1] = { id, id }
-      end
-    end
-    table.sort(ranges, function(a, b) return a[1] < b[1] end)
-  end
-  return ranges
-end
-
--- Windows opening on a floating workspace float from their first frame
--- instead of opening tiled and then shrinking. Modal dialogs and apps with
--- float rules of their own are left to float on their own account.
-local open_rules = 0
-
-local function sync_open_rules()
-  local ranges = floating_ranges()
-  for i, range in ipairs(ranges) do
-    hl.window_rule({
-      name = OPEN_RULE .. i,
-      enabled = true,
-      match = {
-        workspace = string.format("r[%d-%d]", range[1], range[2]),
-        modal = false,
-        class = "negative:^(floating-tui)$",
-      },
-      float = true,
-      size = "min(1100,monitor_w*0.64) min(760,monitor_h*0.68)",
-      center = true,
-      tag = "+" .. OPENED_TAG,
-    })
-  end
-  for i = #ranges + 1, open_rules do
-    hl.window_rule({ name = OPEN_RULE .. i, enabled = false })
-  end
-  open_rules = math.max(open_rules, #ranges)
-end
-
--- Overlapping windows are picked with the pointer, so floating workspaces
--- focus on click and resize from any edge; others keep the defaults.
-local input_floating = nil
-
-local function update_input()
-  local ws = hl.get_active_workspace()
-  local floating = ws ~= nil and mode_of_id(ws.id) == "floating"
-  if floating == input_floating then
-    return
-  end
-  input_floating = floating
-  hl.config({
-    input = { follow_mouse = floating and 0 or 1 },
-    general = { resize_on_border = floating },
-  })
 end
 
 local function notify_layout(title, mode)
@@ -361,19 +200,13 @@ local function set_mode(ws, mode)
   if ws == nil or ws.id < 1 then
     return
   end
-  -- Floating keeps whatever tiled layout the workspace had.
-  if mode ~= "floating" then
-    hl.workspace_rule({ workspace = tostring(ws.id), layout = mode })
-  end
+  hl.workspace_rule({ workspace = tostring(ws.id), layout = mode })
   if mode == default_mode then
     modes[ws.id] = nil
   else
     modes[ws.id] = mode
   end
   save_modes()
-  sync_open_rules()
-  arrange(hl.get_workspace_windows(ws))
-  update_input()
   notify_layout("Workspace layout", mode)
 end
 
@@ -431,52 +264,87 @@ end
 
 load_modes()
 save_modes()
-hl.config({ general = { layout = tiled_default() } })
+hl.config({ general = { layout = default_mode } })
 for id, mode in pairs(modes) do
-  if mode ~= "floating" then
-    hl.workspace_rule({ workspace = tostring(id), layout = mode })
+  hl.workspace_rule({ workspace = tostring(id), layout = mode })
+end
+
+-- Clean up any leftover windows floated by the removed floating workspace mode
+-- on reload, without touching windows floated on their own account.
+for _, w in ipairs(hl.get_windows()) do
+  local had_mode_float = false
+  local had_ws_tag = false
+  for _, t in ipairs(w.tags or {}) do
+    if t == "mode-floated" or t == "mode-floated*" then
+      had_mode_float = true
+    elseif t == "floating-ws" or t == "floating-ws*" then
+      had_ws_tag = true
+    end
+  end
+  if had_ws_tag then
+    hl.dispatch(hl.dsp.window.tag({ window = w, tag = "-floating-ws" }))
+  end
+  if had_mode_float then
+    hl.dispatch(hl.dsp.window.tag({ window = w, tag = "-mode-floated" }))
+    if w.floating and not w.pinned and (w.fullscreen or 0) == 0 then
+      hl.dispatch(hl.dsp.window.float({ window = w, action = "disable" }))
+    end
   end
 end
-sync_open_rules()
 
-hl.on("window.open", function(w)
-  -- The open rule floated it; claim it so the mode tiles it again later.
-  if has_tag(w, OPENED_TAG) then
-    set_tag(w, FLOATED_TAG, true)
+-- Float/tile the focused window. When popping a tiled window out into floating,
+-- give it a comfortable size centered inside the monitor's usable work area
+-- (clamped below the top bar) if it was filling most of the screen, or keep it
+-- in view if it was a smaller tile.
+function ToggleFloating()
+  local w = hl.get_active_window()
+  if w == nil then
+    return
   end
-  arrange({ w })
-end)
-
--- A move is still being committed when this fires, and changing the floating
--- state underneath it loses the move, so let it land first.
-hl.on("window.move_to_workspace", function(w, ws)
-  hl.timer(function()
-    arrange({ w }, ws)
-  end, { type = "oneshot", timeout = 1 })
-end)
-
--- Fullscreen windows are skipped, so arrange them once they come back out.
-hl.on("window.fullscreen", function(w)
-  hl.timer(function()
-    arrange({ w })
-  end, { type = "oneshot", timeout = 1 })
-end)
-
-hl.on("workspace.active", update_input)
-hl.on("monitor.focused", update_input)
-
--- A reload is a fresh start here but not for the windows: bring them all in
--- line with the modes as they stand now.
-arrange(hl.get_windows())
-update_input()
+  local was_floating = w.floating
+  local spot = { x = w.at.x, y = w.at.y, w = w.size.x, h = w.size.y }
+  hl.dispatch(hl.dsp.window.float({ window = w, action = "toggle" }))
+  if was_floating or (w.fullscreen or 0) ~= 0 then
+    return
+  end
+  local mon = w.monitor or hl.get_monitor_at_cursor()
+  if mon == nil or not mon.width then
+    return
+  end
+  local wa = work_area(mon)
+  local fills = spot.w > wa.w * 0.8 and spot.h > wa.h * 0.8
+  local in_view = spot.x >= wa.x and spot.x + spot.w <= wa.x + wa.w
+    and spot.y >= wa.y and spot.y + spot.h <= wa.y + wa.h
+  if fills or not in_view then
+    hl.dispatch(hl.dsp.window.resize({
+      window = w,
+      x = math.min(1100, math.floor(wa.w * 0.64)),
+      y = math.min(760, math.floor(wa.h * 0.68)),
+      relative = false,
+    }))
+    hl.dispatch(hl.dsp.window.center({ window = w }))
+  else
+    local inset = 10
+    hl.dispatch(hl.dsp.window.resize({
+      window = w,
+      x = math.max(100, spot.w - inset * 2),
+      y = math.max(100, spot.h - inset * 2),
+      relative = false,
+    }))
+    hl.dispatch(hl.dsp.window.move({
+      window = w,
+      x = math.max(wa.x, spot.x + inset),
+      y = math.max(wa.y, spot.y + inset),
+      relative = false,
+    }))
+  end
+end
 
 -----------------------------------------
----- MINIMIZE (Omarchy-style) ----
----- Super+Shift+H minimizes from any workspace mode; window is parked on
----- special:minimized and tagged with its origin workspace.
----- Restore by clicking its icon in the bar (RestoreMinimized)
----- or Super+Alt+M for the most recent one. Floating state on restore is
----- left to arrange(), via the window.move_to_workspace hook.
+---- MINIMIZE ----
+---- Super+Shift+H minimizes a window; it is parked on special:minimized and
+---- tagged with its origin workspace. Restore by clicking its icon in the bar
+---- (RestoreMinimized) or Super+Alt+M for the most recent one.
 -----------------------------------------
 
 local function park_window(w)
@@ -665,6 +533,13 @@ end)
 --------------------------------------
 
 local dir_short = { left = "l", right = "r", up = "u", down = "d" }
+local FLOAT_MOVE_STEP = 60
+local dir_delta = {
+  left = { -FLOAT_MOVE_STEP, 0 },
+  right = { FLOAT_MOVE_STEP, 0 },
+  up = { 0, -FLOAT_MOVE_STEP },
+  down = { 0, FLOAT_MOVE_STEP },
+}
 
 local function focus_dir(dir)
   local ws = hl.get_active_workspace()
@@ -672,12 +547,20 @@ local function focus_dir(dir)
     hl.dispatch(hl.dsp.layout("focus " .. dir_short[dir]))
   else
     hl.dispatch(hl.dsp.focus({ direction = dir }))
+    local active = hl.get_active_window()
+    if active ~= nil and active.floating then
+      hl.dispatch(hl.dsp.window.bring_to_top())
+    end
   end
 end
 
 local function move_dir(dir)
   local ws = hl.get_active_workspace()
-  if mode_of(ws) == "scrolling" and (dir == "left" or dir == "right") then
+  local w = hl.get_active_window()
+  if w ~= nil and w.floating then
+    local d = dir_delta[dir]
+    hl.dispatch(hl.dsp.window.move({ window = w, x = d[1], y = d[2], relative = true }))
+  elseif mode_of(ws) == "scrolling" and (dir == "left" or dir == "right") then
     hl.dispatch(hl.dsp.layout("swapcol " .. dir_short[dir]))
   else
     hl.dispatch(hl.dsp.window.move({ direction = dir }))
@@ -756,7 +639,7 @@ hl.bind(M .. " + Y", function() CycleWorkspaceLayout(1) end)
 hl.bind(M .. " + SHIFT + Y", function() CycleWorkspaceLayout(-1) end)
 hl.bind(M .. " + SHIFT + H", function() MinimizeWindow() end)
 hl.bind(M .. " + ALT + M", function() RestoreLastMinimized() end)
-hl.bind(M .. " + SHIFT + M", hl.dsp.window.float({ action = "toggle" }))
+hl.bind(M .. " + SHIFT + M", function() ToggleFloating() end)
 hl.bind(M .. " + ALT + left", function() SnapWindow("left") end)
 hl.bind(M .. " + ALT + right", function() SnapWindow("right") end)
 hl.bind(M .. " + M", hl.dsp.window.fullscreen({ mode = "maximized" }))
@@ -774,14 +657,14 @@ hl.bind(M .. " + K", function() focus_dir("up") end)
 hl.bind(M .. " + J", function() focus_dir("down") end)
 
 -- Move windows
-hl.bind(M .. " + CTRL + left", function() move_dir("left") end)
-hl.bind(M .. " + CTRL + right", function() move_dir("right") end)
-hl.bind(M .. " + CTRL + up", function() move_dir("up") end)
-hl.bind(M .. " + CTRL + down", function() move_dir("down") end)
-hl.bind(M .. " + CTRL + H", function() move_dir("left") end)
-hl.bind(M .. " + CTRL + L", function() move_dir("right") end)
-hl.bind(M .. " + CTRL + K", function() move_dir("up") end)
-hl.bind(M .. " + CTRL + J", function() move_dir("down") end)
+hl.bind(M .. " + CTRL + left", function() move_dir("left") end, { repeating = true })
+hl.bind(M .. " + CTRL + right", function() move_dir("right") end, { repeating = true })
+hl.bind(M .. " + CTRL + up", function() move_dir("up") end, { repeating = true })
+hl.bind(M .. " + CTRL + down", function() move_dir("down") end, { repeating = true })
+hl.bind(M .. " + CTRL + H", function() move_dir("left") end, { repeating = true })
+hl.bind(M .. " + CTRL + L", function() move_dir("right") end, { repeating = true })
+hl.bind(M .. " + CTRL + K", function() move_dir("up") end, { repeating = true })
+hl.bind(M .. " + CTRL + J", function() move_dir("down") end, { repeating = true })
 
 -- Monitors
 hl.bind(M .. " + SHIFT + left", hl.dsp.focus({ monitor = "left" }))
@@ -846,7 +729,7 @@ hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd(home .. "/.local/bin/brightness
 ---- WINDOWS RULES ----
 --------------------------
 
--- Overlapping windows need depth to tell apart; tiled ones don't.
+-- Overlapping floating windows need depth to tell apart; tiled ones don't.
 hl.window_rule({
   name = "no-shadow",
   match = { class = ".*" },
@@ -854,8 +737,8 @@ hl.window_rule({
 })
 
 hl.window_rule({
-  name = "floating-ws-shadow",
-  match = { tag = FLOATING_WS_TAG },
+  name = "floating-shadow",
+  match = { float = true },
   no_shadow = false,
 })
 
