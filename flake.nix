@@ -52,6 +52,12 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    geooot-com = {
+      url = "git+file:///home/george/github.com/geooot/geooot.com";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.cranium.url = "git+file:///home/george/cranium";
+    };
+
   };
 
   outputs =
@@ -64,6 +70,7 @@
       nixos-hardware,
       xremap-flake,
       gt-nvim,
+      geooot-com,
       ...
     }@inputs:
     let
@@ -94,6 +101,8 @@
           ./homelab/configuration.nix
           ./obs-flatpak/configuration.nix
           ./t3code/configuration.nix
+          geooot-com.nixosModules.webhook
+          ./geooot-webhook/configuration.nix
           ./syncthing/configuration.nix
           ./systems/dosa/hardware-configuration.nix
           ./systems/dosa/configuration.nix

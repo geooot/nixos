@@ -158,6 +158,28 @@
         "type": "github"
       }
     },
+    "cranium": {
+      "inputs": {
+        "nixpkgs": [
+          "geooot-com",
+          "nixpkgs"
+        ],
+        "obsidian-to-blog": "obsidian-to-blog"
+      },
+      "locked": {
+        "lastModified": 1797292191,
+        "narHash": "sha256-5CjgHw/uXSTXo6z3Vxl1UJKkYJi4XlLg652LS1ABpjQ=",
+        "ref": "refs/heads/main",
+        "rev": "40e19de03bea528b9e1d7ea4332f181c003e6a3e",
+        "revCount": 308,
+        "type": "git",
+        "url": "file:///home/george/cranium"
+      },
+      "original": {
+        "type": "git",
+        "url": "file:///home/george/cranium"
+      }
+    },
     "disko": {
       "inputs": {
         "nixpkgs": [
@@ -286,6 +308,27 @@
         "owner": "SenchoPens",
         "repo": "fromYaml",
         "type": "github"
+      }
+    },
+    "geooot-com": {
+      "inputs": {
+        "cranium": "cranium",
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797292168,
+        "narHash": "sha256-+OnuSJcQhhoK3kI7PMbqsSEuKMC0QcketnoP3BMJXxE=",
+        "ref": "refs/heads/main",
+        "rev": "d6ea34acf7f07d13de5b3db3bf38c222bd85a735",
+        "revCount": 5,
+        "type": "git",
+        "url": "file:///home/george/github.com/geooot/geooot.com"
+      },
+      "original": {
+        "type": "git",
+        "url": "file:///home/george/github.com/geooot/geooot.com"
       }
     },
     "gnome-shell": {
@@ -547,11 +590,34 @@
         "url": "https://devimages-cdn.apple.com/design/resources/download/NY.dmg"
       }
     },
+    "obsidian-to-blog": {
+      "inputs": {
+        "nixpkgs": [
+          "geooot-com",
+          "cranium",
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797288869,
+        "narHash": "sha256-VQNwHOikfSgzfbrqIk9EtjWEpxVD52+dSh+glz9mMGM=",
+        "owner": "geooot",
+        "repo": "obsidian-to-blog",
+        "rev": "483d16a114d60177b2b268b18558563addf723bf",
+        "type": "github"
+      },
+      "original": {
+        "owner": "geooot",
+        "repo": "obsidian-to-blog",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
         "apple-fonts": "apple-fonts",
         "disko": "disko",
         "fontpkgs": "fontpkgs",
+        "geooot-com": "geooot-com",
         "gt-nvim": "gt-nvim",
         "home-manager": "home-manager",
         "nixos-hardware": "nixos-hardware",

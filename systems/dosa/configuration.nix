@@ -26,6 +26,20 @@
     caddyVhost = "t3code.${config.homelab.domain}";
   };
 
+  # Self-hosted GitHub webhook for building cranium notes and syncing to S3.
+  geoootWebhook = {
+    enable = true;
+    caddyVhost = "website-webhook.${config.homelab.publicDomain}";
+    contentBucket = "geooot-com-production-contentbucket-bbxkrzef";
+    distributionId = "EWN8WVE6W1DC7";
+    awsRegion = "us-west-2";
+  };
+
+  homelab.ddns.domains = [
+    "calibre.geooot.com"
+    "website-webhook.geooot.com"
+  ];
+
   # Sync ~/github.com/geooot, ~/Photos and ~/Documents with other machines.
   syncthing = {
     enable = true;
