@@ -105,6 +105,13 @@ hl.config({
   },
 })
 
+-- Logitech mouse via USB receiver (name from `hyprctl devices`): slower
+-- than default, without touching the touchpad or other devices.
+hl.device({
+  name = "logitech-usb-receiver-mouse",
+  sensitivity = -0.3,
+})
+
 --------------------------------------------
 ---- WORKSPACE LAYOUTS ----
 ---- per-workspace: dwindle / scrolling, persisted ----
