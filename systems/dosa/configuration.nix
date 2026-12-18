@@ -56,6 +56,14 @@
 
   boot.kernelParams = [ "nvidia_drm.fbdev=1" ];
 
+  # 16GB swapfile in addition to the 4GB disko swap partition
+  swapDevices = [
+    {
+      device = "/var/lib/swapfile";
+      size = 16 * 1024;
+    }
+  ];
+
   # Persistent mounts for 12TB LVM volumes
   fileSystems."/dosa/media" = {
     device = "/dev/disk/by-uuid/ec6eb804-b021-402d-9a09-5934ec66fbea";

@@ -146,6 +146,10 @@ in
             ];
             Restart = "on-failure";
             RestartSec = "30";
+            # watch-store's memory grows unbounded over time; cap it and let
+            # systemd restart it when the OOM killer hits.
+            MemoryMax = "1G";
+            MemorySwapMax = "0";
           };
           script = ''
             if [ ! -f "${cfg.tokenFile}" ]; then
