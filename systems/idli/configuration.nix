@@ -157,10 +157,16 @@
     v4l-utils
   ];
 
-  nix.settings.experimental-features = [
-    "nix-command"
-    "flakes"
-  ];
+  nix.settings = {
+    experimental-features = [
+      "nix-command"
+      "flakes"
+    ];
+    trusted-users = [
+      "root"
+      "@wheel"
+    ];
+  };
 
   # Enable the OpenSSH daemon.
   services.openssh = {
