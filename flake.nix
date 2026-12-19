@@ -182,6 +182,9 @@
           ./home-manager/configuration.nix
           ./mdns/configuration.nix
           ./attic/configuration.nix
+          ./caddy/configuration.nix
+          ./t3code/configuration.nix
+          ./home-assistant/configuration.nix
 
           # inputs.impermanence.nixosModules.impermanence
         ];

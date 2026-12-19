@@ -16,6 +16,22 @@
   # Pull from / push to the Attic cache hosted on dosa.
   attic.serverEndpoint = "http://dosa:8080";
 
+  # Caddy reverse proxy with Cloudflare DNS-01 ACME certs for *.idli.geooot.com.
+  caddy.enable = true;
+
+  # Run the T3 Code headless server (t3 serve) behind a Caddy vhost.
+  t3code.serve = {
+    enable = true;
+    host = "127.0.0.1";
+    caddyVhost = "t3code.${config.caddy.domain}";
+  };
+
+  # Run Home Assistant behind a Caddy vhost (includes Control4 and MQTT support).
+  homeAssistant = {
+    enable = true;
+    caddyVhost = "home.${config.caddy.domain}";
+  };
+
   # Bootloader.
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
@@ -178,9 +194,10 @@
   };
 
   # Proxy idli-specific hostnames to the corresponding services on dosa.
-  services.caddy =
+  services.caddy.virtualHosts =
     let
       proxyToDosa = service: {
+        useACMEHost = "${service}.${config.caddy.domain}";
         extraConfig = ''
           reverse_proxy https://dosa:443 {
             header_up Host ${service}.dosa.geooot.com
@@ -192,12 +209,8 @@
       };
     in
     {
-      enable = true;
-      openFirewall = true;
-      virtualHosts = {
-        "jellyfin.idli.geooot.com" = proxyToDosa "jellyfin";
-        "sonarr.idli.geooot.com" = proxyToDosa "sonarr";
-      };
+      "jellyfin.${config.caddy.domain}" = proxyToDosa "jellyfin";
+      "sonarr.${config.caddy.domain}" = proxyToDosa "sonarr";
     };
 
   programs.zsh.enable = true;
