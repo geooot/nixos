@@ -143,7 +143,7 @@
       obsidian
       google-chrome
       opencode
-      spotify
+      spotifast
       mpv
       vesktop
       blender
@@ -213,6 +213,8 @@
 
   programs.zsh.enable = true;
   users.defaultUserShell = pkgs.zsh;
+
+  programs.nix-ld.enable = true;
 
   programs.steam = {
     enable = true;
