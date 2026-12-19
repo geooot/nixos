@@ -1,53 +1,49 @@
 import QtQuick
+import Quickshell
+import Quickshell.Io
 
 Item {
     id: root
 
     property bool active: false
+    property var binds: []
+
+    readonly property string stateDir: {
+        const xdg = Quickshell.env("XDG_STATE_HOME");
+        return (xdg && xdg.length > 0 ? xdg : Quickshell.env("HOME") + "/.local/state") + "/hypr";
+    }
 
     Theme {
         id: theme
     }
 
-    property var binds: [
-        ["Super+Return", "Terminal"],
-        ["Super+B", "Browser"],
-        ["Super+E", "Files (yazi)"],
-        ["Super+Space", "Menu (apps / windows / calc)"],
-        ["Super+Tab / +Shift+Tab", "Switch window (release Super)"],
-        ["Q (while switching)", "Kill selected window"],
-        ["Super+/", "Action center"],
-        ["Tab / Shift+Tab", "Switch action-center section"],
-        ["Up/Down or K/J", "Select row in section"],
-        ["Left/Right or H/L", "Adjust slider / toggle row"],
-        ["Enter / Space", "Activate row"],
-        ["Super+Q", "Close window"],
-        ["Super+Shift+Q / Esc", "Lock"],
-        ["Super+H/J/K/L, Arrows", "Focus window"],
-        ["Super+Ctrl+H/J/K/L", "Move window"],
-        ["Super+Shift+Arrows", "Focus monitor"],
-        ["Super+Shift+Ctrl+Arrows", "Move window to monitor"],
-        ["Super+Y / Super+Shift+Y", "Cycle workspace layout"],
-        ["Super+Shift+M", "Toggle floating"],
-        ["Super+Alt+Left/Right", "Snap floating window to half"],
-        ["Super+Shift+H", "Minimize"],
-        ["Super+Alt+M", "Restore last minimized"],
-        ["Super+M", "Maximize"],
-        ["Super+F", "Fullscreen"],
-        ["Super+1..0", "Workspace 1..10"],
-        ["Super+Alt+1..0", "Move window to workspace"],
-        ["Super+Shift+1..0", "Move silently to workspace"],
-        ["Super+U/O, PgUp/PgDn", "Prev/next workspace"],
-        ["Super+Ctrl+U/O", "Move window to prev/next ws"],
-        ["Super+, / .", "Consume / expel column"],
-        ["Super+\\", "Cycle preset width"],
-        ["Super+C", "Center column/window"],
-        ["Super+- / =", "Resize width"],
-        ["Super+Shift+- / =", "Resize height"],
-        ["Print / Ctrl+Print / Alt+Print", "Screenshot region/screen/window"],
-    ]
+    onActiveChanged: {
+        if (active && binds.length === 0)
+            keysFile.reload();
+    }
+
+    FileView {
+        id: keysFile
+        path: root.stateDir + "/keys.json"
+        watchChanges: true
+        onFileChanged: reload()
+        onLoaded: {
+            try {
+                const parsed = JSON.parse(text());
+                if (Array.isArray(parsed)) {
+                    root.binds = parsed;
+                    if (list.currentIndex >= parsed.length)
+                        list.currentIndex = Math.max(0, parsed.length - 1);
+                }
+            } catch (e) {
+                // Caught mid-write; the next change event reloads it.
+            }
+        }
+    }
 
     function navMove(d) {
+        if (binds.length === 0)
+            return;
         list.currentIndex = Math.max(0, Math.min(list.currentIndex + d, binds.length - 1));
         list.positionViewAtIndex(list.currentIndex, ListView.Contain);
     }
@@ -86,6 +82,7 @@ Item {
             }
 
             Text {
+                width: Math.max(0, list.width - 175 - bindRow.spacing)
                 text: bindRow.modelData[1]
                 color: theme.dim
                 font.family: theme.fontFamily

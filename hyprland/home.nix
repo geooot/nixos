@@ -4,10 +4,13 @@
 #     in ./hyprland.lua next to this file, with store paths and stylix colors
 #     substituted in via replaceVars placeholder tokens
 #   - Quickshell provides the bar and the menu (./quickshell/*.qml)
-#   - Keybinds are ported from the niri config in home.nix, adjusted:
-#       Super+H/J/K/L focus, Super+Y toggles workspace layout
-#       (dwindle / scrolling; `hypr-layout-default` sets the default),
-#       Super+Shift+H minimizes a window to special:minimized
+#   - Keybinds:
+#       Super = window scope (J/K cycle, H/L & Arrows directional),
+#       Super+Ctrl = monitor scope, Super+Alt = workspace scope,
+#       +Shift moves the focused window in all three scopes,
+#       Super+V toggles floating, Super+M/Shift+M minimize/restore,
+#       Super+F/Shift+F fullscreen/maximize, Super+Y toggles workspace layout
+#       (dwindle / scrolling; `hypr-layout-default` sets the default)
 {
   config,
   pkgs,

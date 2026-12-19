@@ -1,7 +1,6 @@
 -- Hyprland 0.57 Lua config. Installed to ~/.config/hypr/hyprland.lua by
 -- hyprland/home.nix, which substitutes the placeholder tokens below
 -- (store paths, stylix colors, cursor) via replaceVars.
--- Keybinds are ported from the niri binds in home-manager/home.nix.
 
 ------------------
 ---- MONITORS ----
@@ -349,9 +348,9 @@ end
 
 -----------------------------------------
 ---- MINIMIZE ----
----- Super+Shift+H minimizes a window; it is parked on special:minimized and
+---- Super+M minimizes a window; it is parked on special:minimized and
 ---- tagged with its origin workspace. Restore by clicking its icon in the bar
----- (RestoreMinimized) or Super+Alt+M for the most recent one.
+---- (RestoreMinimized) or Super+Shift+M for the most recent one.
 -----------------------------------------
 
 local function park_window(w)
@@ -445,7 +444,7 @@ function RestoreMinimized(address)
 end
 
 -- Apps with their own minimize button (CSD) ask the compositor to
--- minimize them. Park them like Super+Shift+H does, but on any workspace;
+-- minimize them. Park them like Super+M does, but on any workspace;
 -- if the app later asks to be unminimized while parked, restore it.
 hl.on("window.minimize", function(w, minimized)
   if w == nil or w.workspace == nil then
@@ -462,7 +461,7 @@ end)
 
 --------------------------------------
 ---- EDGE SNAPPING ----
----- Super+Alt+Left/Right snaps the focused floating window to
+---- Super+[ / ] snaps the focused floating window to
 ---- that half of the work area; pressing it again restores the
 ---- window's previous size and position.
 --------------------------------------
@@ -606,16 +605,93 @@ local function center_window()
   end
 end
 
+-- Cycle through all windows on the active workspace in a stable order:
+-- tiled windows first (left-to-right, top-to-bottom), then floating windows.
+-- Separating tiled and floating keeps the order stable in scrolling mode
+-- (where tiled x-coords shift with the strip while floating windows stay fixed)
+-- and avoids cyclenext getting stuck in one layer in dwindle.
+local function cycle_window(next)
+  local ws = hl.get_active_workspace()
+  if ws == nil then
+    return
+  end
+  local wins = hl.get_workspace_windows(ws)
+  if #wins < 2 then
+    return
+  end
+  table.sort(wins, function(a, b)
+    local af, bf = a.floating and true or false, b.floating and true or false
+    if af ~= bf then
+      return not af
+    end
+    local ax, bx = a.at and a.at.x or 0, b.at and b.at.x or 0
+    if ax ~= bx then
+      return ax < bx
+    end
+    local ay, by = a.at and a.at.y or 0, b.at and b.at.y or 0
+    if ay ~= by then
+      return ay < by
+    end
+    return a.address < b.address
+  end)
+  local cur = hl.get_active_window()
+  local idx = 1
+  for i, w in ipairs(wins) do
+    if cur ~= nil and w.address == cur.address then
+      idx = i
+      break
+    end
+  end
+  local delta = next and 1 or -1
+  local target = wins[((idx - 1 + delta) % #wins) + 1]
+  hl.dispatch(hl.dsp.focus({ window = target }))
+  if target.floating then
+    hl.dispatch(hl.dsp.window.bring_to_top())
+  end
+end
+
+local function monitor_by_offset(delta)
+  local mons = hl.get_monitors()
+  if #mons < 2 then
+    return nil
+  end
+  local cur = hl.get_active_monitor()
+  for i, m in ipairs(mons) do
+    if cur ~= nil and m.name == cur.name then
+      local idx = ((i - 1 + delta) % #mons) + 1
+      return mons[idx]
+    end
+  end
+  return mons[1]
+end
+
+local function focus_monitor_offset(delta)
+  local target = monitor_by_offset(delta)
+  if target ~= nil then
+    hl.dispatch(hl.dsp.focus({ monitor = target }))
+  end
+end
+
+local function move_to_monitor_offset(delta)
+  local target = monitor_by_offset(delta)
+  if target ~= nil then
+    hl.dispatch(hl.dsp.window.move({ monitor = target, follow = true }))
+  end
+end
+
 local function consume_expel(which)
   local ws = hl.get_active_workspace()
   if mode_of(ws) == "scrolling" then
     hl.dispatch(hl.dsp.layout(which))
-  else
-    hl.dispatch(hl.dsp.window.cycle_next({ next = which == "expel" }))
   end
 end
 
 local function consume_or_expel(which)
+  local w = hl.get_active_window()
+  if w ~= nil and w.floating then
+    SnapWindow(which == "prev" and "left" or "right")
+    return
+  end
   local ws = hl.get_active_workspace()
   if mode_of(ws) == "scrolling" then
     hl.dispatch(hl.dsp.layout("consume_or_expel " .. which))
@@ -626,92 +702,209 @@ end
 
 ---------------------
 ---- KEYBINDINGS ----
----- ported from the niri binds in home.nix ----
+---- Scopes: Super = window, Super+Ctrl = monitor, Super+Alt = workspace (+Shift moves window).
+---- Avoids app/browser chords (Super+W/U/O/N/P). Writes state_dir/keys.json for KeysPanel.
 ---------------------
 
 local M = "SUPER"
 
+local key_docs = {}
+local key_aliases = {
+  SUPER = "Super",
+  SHIFT = "Shift",
+  CTRL = "Ctrl",
+  ALT = "Alt",
+  space = "Space",
+  slash = "/",
+  backslash = "\\",
+  comma = ",",
+  period = ".",
+  bracketleft = "[",
+  bracketright = "]",
+  minus = "-",
+  equal = "=",
+  Escape = "Esc",
+  Page_Up = "PgUp",
+  Page_Down = "PgDn",
+  left = "Left",
+  right = "Right",
+  up = "Up",
+  down = "Down",
+}
+
+local function format_combo(combo)
+  local parts = {}
+  for token in string.gmatch(combo, "[^+%s]+") do
+    parts[#parts + 1] = key_aliases[token] or token
+  end
+  return table.concat(parts, "+")
+end
+
+local function doc(label, desc)
+  key_docs[#key_docs + 1] = { label, desc }
+end
+
+local function bind(combo, action, desc, opts)
+  if opts ~= nil then
+    hl.bind(combo, action, opts)
+  else
+    hl.bind(combo, action)
+  end
+  if desc ~= nil then
+    doc(format_combo(combo), desc)
+  end
+end
+
+local function json_escape(s)
+  return (tostring(s)
+    :gsub("\\", "\\\\")
+    :gsub('"', '\\"')
+    :gsub("\n", "\\n")
+    :gsub("\r", "\\r")
+    :gsub("\t", "\\t"))
+end
+
+local function save_key_docs()
+  local rows = {}
+  for _, entry in ipairs(key_docs) do
+    rows[#rows + 1] = '["' .. json_escape(entry[1]) .. '","' .. json_escape(entry[2]) .. '"]'
+  end
+  local f = io.open(state_dir .. "/keys.json", "w")
+  if f then
+    f:write("[\n  " .. table.concat(rows, ",\n  ") .. "\n]\n")
+    f:close()
+  end
+end
+
 -- Apps / session
-hl.bind(M .. " + Return", hl.dsp.exec_cmd(terminal))
-hl.bind(M .. " + SHIFT + Return", hl.dsp.exec_cmd(browser))
-hl.bind(M .. " + E", hl.dsp.exec_cmd(fileManager))
-hl.bind(M .. " + space", hl.dsp.exec_cmd(quickshell .. " ipc call menu toggle"))
-hl.bind(M .. " + slash", hl.dsp.exec_cmd(quickshell .. " ipc call control toggle"))
-hl.bind(M .. " + Q", hl.dsp.window.close())
-hl.bind(M .. " + SHIFT + Q", hl.dsp.exec_cmd(locker))
-hl.bind(M .. " + Escape", hl.dsp.exec_cmd(locker))
+bind(M .. " + Return", hl.dsp.exec_cmd(terminal), "Terminal")
+bind(M .. " + SHIFT + Return", hl.dsp.exec_cmd(browser), "Browser")
+bind(M .. " + E", hl.dsp.exec_cmd(fileManager), "Files (yazi)")
+bind(M .. " + space", hl.dsp.exec_cmd(quickshell .. " ipc call menu toggle"), "Menu (apps / windows / calc)")
+doc("Super+Tab / +Shift+Tab", "Switch window (release Super)")
+doc("Q (while switching)", "Kill selected window")
+bind(M .. " + slash", hl.dsp.exec_cmd(quickshell .. " ipc call control toggle"), "Action center")
+doc("Tab / Shift+Tab", "Switch action-center section")
+doc("Up/Down or K/J", "Select row in section")
+doc("Left/Right or H/L", "Adjust slider / toggle row")
+doc("Enter / Space", "Activate row")
+bind(M .. " + Q", hl.dsp.window.close(), "Close window")
+bind(M .. " + CTRL + Q", hl.dsp.exec_cmd(locker), "Lock")
+bind(M .. " + CTRL + SHIFT + Q", hl.dsp.exit(), "Exit Hyprland")
 
--- Workspace layout + window state
-hl.bind(M .. " + Y", function() CycleWorkspaceLayout(1) end)
-hl.bind(M .. " + SHIFT + Y", function() CycleWorkspaceLayout(-1) end)
-hl.bind(M .. " + SHIFT + H", function() MinimizeWindow() end)
-hl.bind(M .. " + ALT + M", function() RestoreLastMinimized() end)
-hl.bind(M .. " + SHIFT + M", function() ToggleFloating() end)
-hl.bind(M .. " + ALT + left", function() SnapWindow("left") end)
-hl.bind(M .. " + ALT + right", function() SnapWindow("right") end)
-hl.bind(M .. " + M", hl.dsp.window.fullscreen({ mode = "maximized" }))
-hl.bind(M .. " + F", hl.dsp.window.fullscreen({ mode = "fullscreen" }))
-hl.bind(M .. " + P", hl.dsp.window.pseudo())
-
--- Focus (vim + arrows)
+-- Focus windows (Super = window scope)
+-- J/K cycle next/prev on the workspace so you don't have to think about layout
+-- geometry; H/L and Arrows stay directional when you want spatial focus.
+hl.bind(M .. " + J", function() cycle_window(true) end)
+hl.bind(M .. " + K", function() cycle_window(false) end)
+doc("Super+J / Super+K", "Next / prev window")
+hl.bind(M .. " + H", function() focus_dir("left") end)
+hl.bind(M .. " + L", function() focus_dir("right") end)
 hl.bind(M .. " + left", function() focus_dir("left") end)
 hl.bind(M .. " + right", function() focus_dir("right") end)
 hl.bind(M .. " + up", function() focus_dir("up") end)
 hl.bind(M .. " + down", function() focus_dir("down") end)
-hl.bind(M .. " + H", function() focus_dir("left") end)
-hl.bind(M .. " + L", function() focus_dir("right") end)
-hl.bind(M .. " + K", function() focus_dir("up") end)
-hl.bind(M .. " + J", function() focus_dir("down") end)
+doc("Super+H/L, Arrows", "Focus window (directional)")
 
--- Move windows
-hl.bind(M .. " + CTRL + left", function() move_dir("left") end, { repeating = true })
-hl.bind(M .. " + CTRL + right", function() move_dir("right") end, { repeating = true })
-hl.bind(M .. " + CTRL + up", function() move_dir("up") end, { repeating = true })
-hl.bind(M .. " + CTRL + down", function() move_dir("down") end, { repeating = true })
-hl.bind(M .. " + CTRL + H", function() move_dir("left") end, { repeating = true })
-hl.bind(M .. " + CTRL + L", function() move_dir("right") end, { repeating = true })
-hl.bind(M .. " + CTRL + K", function() move_dir("up") end, { repeating = true })
-hl.bind(M .. " + CTRL + J", function() move_dir("down") end, { repeating = true })
+-- Move windows within workspace (+Shift always means move focused window)
+hl.bind(M .. " + SHIFT + left", function() move_dir("left") end, { repeating = true })
+hl.bind(M .. " + SHIFT + right", function() move_dir("right") end, { repeating = true })
+hl.bind(M .. " + SHIFT + up", function() move_dir("up") end, { repeating = true })
+hl.bind(M .. " + SHIFT + down", function() move_dir("down") end, { repeating = true })
+hl.bind(M .. " + SHIFT + H", function() move_dir("left") end, { repeating = true })
+hl.bind(M .. " + SHIFT + L", function() move_dir("right") end, { repeating = true })
+hl.bind(M .. " + SHIFT + K", function() move_dir("up") end, { repeating = true })
+hl.bind(M .. " + SHIFT + J", function() move_dir("down") end, { repeating = true })
+doc("Super+Shift+H/J/K/L", "Move window (directional)")
 
--- Monitors
-hl.bind(M .. " + SHIFT + left", hl.dsp.focus({ monitor = "left" }))
-hl.bind(M .. " + SHIFT + right", hl.dsp.focus({ monitor = "right" }))
-hl.bind(M .. " + SHIFT + up", hl.dsp.focus({ monitor = "up" }))
-hl.bind(M .. " + SHIFT + down", hl.dsp.focus({ monitor = "down" }))
+-- Monitors (Super+Ctrl = monitor scope; +Shift moves focused window & follows)
+-- Mirrors window focus: J/K cycle next/prev monitor instead of directional
+-- up/down, while H/L and Arrows remain directional.
+hl.bind(M .. " + CTRL + J", function() focus_monitor_offset(1) end)
+hl.bind(M .. " + CTRL + K", function() focus_monitor_offset(-1) end)
+doc("Super+Ctrl+J / K", "Next / prev monitor")
+hl.bind(M .. " + SHIFT + CTRL + J", function() move_to_monitor_offset(1) end)
+hl.bind(M .. " + SHIFT + CTRL + K", function() move_to_monitor_offset(-1) end)
+doc("Super+Shift+Ctrl+J / K", "Move window to next / prev monitor")
+hl.bind(M .. " + CTRL + H", hl.dsp.focus({ monitor = "left" }))
+hl.bind(M .. " + CTRL + L", hl.dsp.focus({ monitor = "right" }))
+hl.bind(M .. " + CTRL + left", hl.dsp.focus({ monitor = "left" }))
+hl.bind(M .. " + CTRL + right", hl.dsp.focus({ monitor = "right" }))
+hl.bind(M .. " + CTRL + up", hl.dsp.focus({ monitor = "up" }))
+hl.bind(M .. " + CTRL + down", hl.dsp.focus({ monitor = "down" }))
+doc("Super+Ctrl+H/L, Arrows", "Focus monitor (directional)")
+hl.bind(M .. " + SHIFT + CTRL + H", hl.dsp.window.move({ monitor = "left", follow = true }))
+hl.bind(M .. " + SHIFT + CTRL + L", hl.dsp.window.move({ monitor = "right", follow = true }))
 hl.bind(M .. " + SHIFT + CTRL + left", hl.dsp.window.move({ monitor = "left", follow = true }))
 hl.bind(M .. " + SHIFT + CTRL + right", hl.dsp.window.move({ monitor = "right", follow = true }))
 hl.bind(M .. " + SHIFT + CTRL + up", hl.dsp.window.move({ monitor = "up", follow = true }))
 hl.bind(M .. " + SHIFT + CTRL + down", hl.dsp.window.move({ monitor = "down", follow = true }))
+doc("Super+Shift+Ctrl+H/L", "Move window to monitor (dir)")
 
--- Workspaces
+-- Workspace layout + window state
+-- Paired states share a key with +Shift for the secondary/reverse action
+-- (M/Shift+M = minimize/restore, F/Shift+F = fullscreen/maximize); V = float.
+bind(M .. " + Y", function() CycleWorkspaceLayout(1) end, "Toggle workspace layout")
+bind(M .. " + V", function() ToggleFloating() end, "Toggle floating")
+bind(M .. " + M", function() MinimizeWindow() end, "Minimize")
+bind(M .. " + SHIFT + M", function() RestoreLastMinimized() end, "Restore last minimized")
+bind(M .. " + F", hl.dsp.window.fullscreen({ mode = "fullscreen" }), "Fullscreen")
+bind(M .. " + SHIFT + F", hl.dsp.window.fullscreen({ mode = "maximized" }), "Maximize")
+
+-- Workspaces (Super+Alt = workspace scope; +Shift moves window & follows)
+-- Uses r+1/r-1 so navigation stays on the current monitor and can step into
+-- (or move a window onto) a new empty workspace. Alt+1..0 moves silently.
 for i = 1, 10 do
   local key = tostring(i % 10)
   hl.bind(M .. " + " .. key, hl.dsp.focus({ workspace = i }))
-  hl.bind(M .. " + ALT + " .. key, hl.dsp.window.move({ workspace = i }))
-  hl.bind(M .. " + SHIFT + " .. key, hl.dsp.window.move({ workspace = i, follow = false }))
+  hl.bind(M .. " + SHIFT + " .. key, hl.dsp.window.move({ workspace = i }))
+  hl.bind(M .. " + ALT + " .. key, hl.dsp.window.move({ workspace = i, follow = false }))
 end
-hl.bind(M .. " + Page_Down", hl.dsp.focus({ workspace = "e+1" }))
-hl.bind(M .. " + Page_Up", hl.dsp.focus({ workspace = "e-1" }))
-hl.bind(M .. " + U", hl.dsp.focus({ workspace = "e+1" }))
-hl.bind(M .. " + O", hl.dsp.focus({ workspace = "e-1" }))
-hl.bind(M .. " + CTRL + Page_Down", hl.dsp.window.move({ workspace = "e+1" }))
-hl.bind(M .. " + CTRL + Page_Up", hl.dsp.window.move({ workspace = "e-1" }))
-hl.bind(M .. " + CTRL + U", hl.dsp.window.move({ workspace = "e+1" }))
-hl.bind(M .. " + CTRL + O", hl.dsp.window.move({ workspace = "e-1" }))
-hl.bind(M .. " + mouse_down", hl.dsp.focus({ workspace = "e+1" }))
-hl.bind(M .. " + mouse_up", hl.dsp.focus({ workspace = "e-1" }))
+doc("Super+1..0", "Workspace 1..10")
+doc("Super+Shift+1..0", "Move window to workspace")
+doc("Super+Alt+1..0", "Move silently to workspace")
+hl.bind(M .. " + ALT + J", hl.dsp.focus({ workspace = "r+1" }))
+hl.bind(M .. " + ALT + K", hl.dsp.focus({ workspace = "r-1" }))
+hl.bind(M .. " + ALT + L", hl.dsp.focus({ workspace = "r+1" }))
+hl.bind(M .. " + ALT + H", hl.dsp.focus({ workspace = "r-1" }))
+hl.bind(M .. " + ALT + down", hl.dsp.focus({ workspace = "r+1" }))
+hl.bind(M .. " + ALT + up", hl.dsp.focus({ workspace = "r-1" }))
+hl.bind(M .. " + ALT + right", hl.dsp.focus({ workspace = "r+1" }))
+hl.bind(M .. " + ALT + left", hl.dsp.focus({ workspace = "r-1" }))
+hl.bind(M .. " + Page_Up", hl.dsp.focus({ workspace = "r-1" }))
+hl.bind(M .. " + Page_Down", hl.dsp.focus({ workspace = "r+1" }))
+doc("Super+Alt+J/K/H/L, PgUp/Dn", "Next / prev workspace (monitor)")
+hl.bind(M .. " + SHIFT + ALT + J", hl.dsp.window.move({ workspace = "r+1" }))
+hl.bind(M .. " + SHIFT + ALT + K", hl.dsp.window.move({ workspace = "r-1" }))
+hl.bind(M .. " + SHIFT + ALT + L", hl.dsp.window.move({ workspace = "r+1" }))
+hl.bind(M .. " + SHIFT + ALT + H", hl.dsp.window.move({ workspace = "r-1" }))
+hl.bind(M .. " + SHIFT + ALT + down", hl.dsp.window.move({ workspace = "r+1" }))
+hl.bind(M .. " + SHIFT + ALT + up", hl.dsp.window.move({ workspace = "r-1" }))
+hl.bind(M .. " + SHIFT + ALT + right", hl.dsp.window.move({ workspace = "r+1" }))
+hl.bind(M .. " + SHIFT + ALT + left", hl.dsp.window.move({ workspace = "r-1" }))
+hl.bind(M .. " + SHIFT + Page_Up", hl.dsp.window.move({ workspace = "r-1" }))
+hl.bind(M .. " + SHIFT + Page_Down", hl.dsp.window.move({ workspace = "r+1" }))
+doc("Super+Shift+Alt+J/K/H/L", "Move window to next / prev ws")
+hl.bind(M .. " + mouse_up", hl.dsp.focus({ workspace = "m-1" }))
+hl.bind(M .. " + mouse_down", hl.dsp.focus({ workspace = "m+1" }))
 
--- Columns (scrolling) / splits (dwindle)
+-- Columns (scrolling) / splits (dwindle) / floating snap & resize
+-- Layout-aware: [/] snap floating windows to left/right half, consume/expel in
+-- scrolling, or toggle split in dwindle. Resize binds repeat while held.
 hl.bind(M .. " + comma", function() consume_expel("consume") end)
 hl.bind(M .. " + period", function() consume_expel("expel") end)
+doc("Super+, / .", "Consume / expel column")
 hl.bind(M .. " + bracketleft", function() consume_or_expel("prev") end)
 hl.bind(M .. " + bracketright", function() consume_or_expel("next") end)
-hl.bind(M .. " + backslash", function() preset_width() end)
-hl.bind(M .. " + C", function() center_window() end)
-hl.bind(M .. " + minus", function() resize_width(-100) end)
-hl.bind(M .. " + equal", function() resize_width(100) end)
-hl.bind(M .. " + SHIFT + minus", hl.dsp.window.resize({ x = 0, y = -100, relative = true }))
-hl.bind(M .. " + SHIFT + equal", hl.dsp.window.resize({ x = 0, y = 100, relative = true }))
+doc("Super+[ / ]", "Snap float / split / col")
+bind(M .. " + backslash", function() preset_width() end, "Cycle preset width / split")
+bind(M .. " + C", function() center_window() end, "Center column/window")
+hl.bind(M .. " + minus", function() resize_width(-100) end, { repeating = true })
+hl.bind(M .. " + equal", function() resize_width(100) end, { repeating = true })
+doc("Super+- / =", "Resize width")
+hl.bind(M .. " + SHIFT + minus", hl.dsp.window.resize({ x = 0, y = -100, relative = true }), { repeating = true })
+hl.bind(M .. " + SHIFT + equal", hl.dsp.window.resize({ x = 0, y = 100, relative = true }), { repeating = true })
+doc("Super+Shift+- / =", "Resize height")
 
 -- Mouse
 hl.bind(M .. " + mouse:272", hl.dsp.window.drag(), { mouse = true })
@@ -722,6 +915,9 @@ hl.bind(M .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })
 hl.bind("Print", hl.dsp.exec_cmd("@hyprshot@ -m region -o " .. screenshots))
 hl.bind("CTRL + Print", hl.dsp.exec_cmd("@hyprshot@ -m output -o " .. screenshots))
 hl.bind("ALT + Print", hl.dsp.exec_cmd("@hyprshot@ -m window -o " .. screenshots))
+doc("Print / Ctrl+Print / Alt+Print", "Screenshot region/screen/window")
+
+save_key_docs()
 
 -- Media / brightness (scripts installed by home.nix)
 hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd(home .. "/.local/bin/volume-up"), { locked = true, repeating = true })
