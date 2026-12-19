@@ -177,6 +177,29 @@
     };
   };
 
+  # Proxy idli-specific hostnames to the corresponding services on dosa.
+  services.caddy =
+    let
+      proxyToDosa = service: {
+        extraConfig = ''
+          reverse_proxy https://dosa:443 {
+            header_up Host ${service}.dosa.geooot.com
+            transport http {
+              tls_server_name ${service}.dosa.geooot.com
+            }
+          }
+        '';
+      };
+    in
+    {
+      enable = true;
+      openFirewall = true;
+      virtualHosts = {
+        "jellyfin.idli.geooot.com" = proxyToDosa "jellyfin";
+        "sonarr.idli.geooot.com" = proxyToDosa "sonarr";
+      };
+    };
+
   programs.zsh.enable = true;
   users.defaultUserShell = pkgs.zsh;
 
