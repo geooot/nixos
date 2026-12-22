@@ -26,6 +26,13 @@
     caddyVhost = "t3code.${config.homelab.domain}";
   };
 
+  # Keep T3 and its child processes from exhausting desktop RAM and swap.
+  systemd.services.t3-serve.serviceConfig = {
+    MemoryHigh = "5G";
+    MemoryMax = "6G";
+    MemorySwapMax = "1G";
+  };
+
   # Self-hosted GitHub webhook for building cranium notes and syncing to S3.
   geoootWebhook = {
     enable = true;
