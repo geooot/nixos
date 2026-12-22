@@ -192,6 +192,7 @@
       duckdb
       lazygit
       prismlauncher
+      codex
     ];
   };
 

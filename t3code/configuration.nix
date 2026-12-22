@@ -70,6 +70,29 @@ in
         after = [ "network-online.target" ];
         wants = [ "network-online.target" ];
         wantedBy = [ "multi-user.target" ];
+        # T3 downloads a Chromium headless shell without Nix library paths.
+        environment.LD_LIBRARY_PATH = lib.makeLibraryPath (
+          with pkgs;
+          [
+            alsa-lib
+            at-spi2-core
+            dbus
+            expat
+            glib
+            libgbm
+            libx11
+            libxcb
+            libxcomposite
+            libxdamage
+            libxext
+            libxfixes
+            libxkbcommon
+            libxrandr
+            nspr
+            nss
+            systemd
+          ]
+        );
         serviceConfig = {
           User = cfg.serve.user;
           Restart = "on-failure";
