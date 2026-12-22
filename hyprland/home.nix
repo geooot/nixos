@@ -8,7 +8,7 @@
 #       Super = window scope (J/K cycle, H/L & Arrows directional),
 #       Super+Ctrl = monitor scope, Super+Alt = workspace scope,
 #       +Shift moves the focused window in all three scopes,
-#       Super+V toggles floating, Super+M/Shift+M minimize/restore,
+#       Super+G toggles floating, Super+M/Shift+M minimize/restore,
 #       Super+F/Shift+F fullscreen/maximize, Super+Y toggles workspace layout
 #       (dwindle / scrolling; `hypr-layout-default` sets the default)
 {

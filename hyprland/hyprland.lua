@@ -843,9 +843,9 @@ doc("Super+Shift+Ctrl+H/L", "Move window to monitor (dir)")
 
 -- Workspace layout + window state
 -- Paired states share a key with +Shift for the secondary/reverse action
--- (M/Shift+M = minimize/restore, F/Shift+F = fullscreen/maximize); V = float.
+-- (M/Shift+M = minimize/restore, F/Shift+F = fullscreen/maximize); G = float.
 bind(M .. " + Y", function() CycleWorkspaceLayout(1) end, "Toggle workspace layout")
-bind(M .. " + V", function() ToggleFloating() end, "Toggle floating")
+bind(M .. " + G", function() ToggleFloating() end, "Toggle floating")
 bind(M .. " + M", function() MinimizeWindow() end, "Minimize")
 bind(M .. " + SHIFT + M", function() RestoreLastMinimized() end, "Restore last minimized")
 bind(M .. " + F", hl.dsp.window.fullscreen({ mode = "fullscreen" }), "Fullscreen")
