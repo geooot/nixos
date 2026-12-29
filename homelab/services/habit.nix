@@ -8,6 +8,7 @@
 
 let
   cfg = config.services.habit;
+  publicHost = "habit.${config.homelab.publicDomain}";
 in
 {
   imports = [ inputs.habit.nixosModules.default ];
@@ -16,6 +17,16 @@ in
     enable = true;
     port = 8788;
     storagePeer.enable = true;
+  };
+
+  services.caddy.virtualHosts.${publicHost} = {
+    useACMEHost = publicHost;
+    extraConfig = ''
+      # Keep pairing room paths and MCP session headers out of access logs.
+      log_skip
+      header /sw.js Cloudflare-CDN-Cache-Control "no-store"
+      reverse_proxy 127.0.0.1:${toString cfg.port}
+    '';
   };
 
   # The unattended upgrade runs as root. Use the checkout owner's SSH

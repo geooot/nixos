@@ -49,6 +49,7 @@
 
   homelab.ddns.domains = [
     "calibre.geooot.com"
+    "habit.geooot.com"
     "website-webhook.geooot.com"
   ];
 
