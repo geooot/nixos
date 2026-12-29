@@ -151,6 +151,8 @@
       mediainfo
       duckdb
       lazygit
+      t3code
+      codex
       #  thunderbird
     ];
   };
