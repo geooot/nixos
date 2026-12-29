@@ -50,6 +50,11 @@
     };
 
     # Private flakes
+    habit = {
+      url = "git+ssh://git@github.com/geooot/habit.git?ref=main";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     fontpkgs = {
       url = "git+file:///home/george/github.com/geooot/fonts";
       inputs.nixpkgs.follows = "nixpkgs";

@@ -369,6 +369,27 @@
         "type": "github"
       }
     },
+    "habit": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798584526,
+        "narHash": "sha256-aqcvrJWRWHA+LYpO6KzPe/t13kOcjmzdUHmK+HbL+n0=",
+        "ref": "main",
+        "rev": "2dba054f8bbe4adc374681abff8cf650ea14831c",
+        "revCount": 47,
+        "type": "git",
+        "url": "ssh://git@github.com/geooot/habit.git"
+      },
+      "original": {
+        "ref": "main",
+        "type": "git",
+        "url": "ssh://git@github.com/geooot/habit.git"
+      }
+    },
     "home-manager": {
       "inputs": {
         "nixpkgs": [
@@ -604,6 +625,7 @@
         "fontpkgs": "fontpkgs",
         "geooot-com": "geooot-com",
         "gt-nvim": "gt-nvim",
+        "habit": "habit",
         "home-manager": "home-manager",
         "nixos-hardware": "nixos-hardware",
         "nixpkgs": "nixpkgs_4",

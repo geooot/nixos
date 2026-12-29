@@ -15,6 +15,7 @@ in
     ./ddns.nix
     ./vpn.nix
     ./migrate.nix
+    ./services/habit.nix
     ./services/jellyfin.nix
     ./services/sonarr.nix
     ./services/radarr.nix
