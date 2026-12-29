@@ -33,6 +33,26 @@
     HandleHibernateKey = "hibernate";
   };
 
+  # The Framework 12 trackpad can wake in legacy mouse mode and pin the cursor
+  # to the bottom-right corner. Rebind only the PIXA3854 after hibernation.
+  systemd.services.systemd-hibernate.serviceConfig.ExecStartPost =
+    let
+      resetTrackpad = pkgs.writeShellScript "reset-framework-trackpad" ''
+        set -eu
+        cd /sys/bus/hid/drivers/hid-multitouch
+        for device in 0018:093A:0239.*; do
+          [ -L "$device" ] || continue
+          echo "$device" > unbind
+          ${pkgs.coreutils}/bin/sleep 0.3
+          if ! echo "$device" > bind; then
+            ${pkgs.coreutils}/bin/sleep 1
+            echo "$device" > bind
+          fi
+        done
+      '';
+    in
+    "-${resetTrackpad}";
+
   # Lock screen before sleep/hibernate
   systemd.services.lock-before-sleep = {
     description = "Lock screen before suspend/hibernate";

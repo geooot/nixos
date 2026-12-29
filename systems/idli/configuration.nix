@@ -171,6 +171,7 @@
     clonehero
     libcec
     v4l-utils
+    codex
   ];
 
   nix.settings = {

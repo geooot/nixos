@@ -19,6 +19,11 @@
   # Host the Attic binary cache server for all machines.
   attic.server.enable = true;
 
+  services.tailscale = {
+    useRoutingFeatures = "server";
+    extraSetFlags = [ "--advertise-exit-node" ];
+  };
+
   # Run the T3 Code headless server (t3 serve) behind a Caddy vhost.
   t3code.serve = {
     enable = true;
