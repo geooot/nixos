@@ -100,6 +100,7 @@ let
   titles = {
     homelab-host = "${hostName} overview";
     homelab-caddy = "Caddy";
+    homelab-habit = "Habit";
     homelab-media = "Media";
   };
 in
@@ -181,6 +182,88 @@ in
     (logPanel "logs" 21 "Recent public requests" "short"
       ''{job="caddy_public"} | json | line_format "{{.host}} {{.method}} {{.route}} · {{.status}} · {{.duration}}s · {{.size}} B"''
       ""
+    )
+  ];
+  habit = dashboard "homelab-habit" [
+    (statusPanel 1 "HTTP reachability"
+      ''probe_success{job="homelab",instance="habit"} or on(instance) (up{job="homelab",instance="habit"} * 0)''
+      "Habit"
+    )
+    (statusPanel 2 "Telemetry received in the last 2 minutes"
+      ''(count_over_time(process_memory_usage_bytes{job=~"habit-server|habit-peer"}[2m]) > bool 0) or label_replace(vector(0), "job", "habit-server", "", "") or label_replace(vector(0), "job", "habit-peer", "", "")''
+      "{{job}}"
+    )
+    (panel 3 "WebSocket messages · 5 min rate" "suffix:msg/s"
+      ''rate(habit_websocket_messages_total{job="habit-server"}[5m])''
+      "{{channel}} · {{direction}}"
+    )
+    (panel 4 "WebSocket payload throughput · 5 min rate" "Bps"
+      ''rate(habit_websocket_bytes_total{job="habit-server"}[5m])''
+      "{{channel}} · {{direction}}"
+    )
+    (panel 5 "Open WebSocket connections" "short"
+      ''habit_websocket_connections{job="habit-server"}''
+      "{{channel}}"
+    )
+    (panel 6 "WebSocket payload size · p95" "bytes"
+      ''histogram_quantile(0.95, sum by (le, channel, direction) (rate(habit_websocket_message_size_bytes_bucket{job="habit-server"}[5m])))''
+      "{{channel}} · {{direction}}"
+    )
+    (panel 7 "WebSocket errors · last 5 min" "short"
+      ''increase(habit_websocket_errors_total{job="habit-server"}[5m]) or on() (0 * process_memory_usage_bytes{job="habit-server"})''
+      "{{channel}} · {{error_type}} · {{direction}}"
+    )
+    (panel 8 "WebSocket upgrades by HTTP status · last 5 min" "short"
+      ''increase(habit_signal_upgrades_total{job="habit-server"}[5m])''
+      "HTTP {{http_response_status_code}}"
+    )
+    (panel 9 "HTTP requests · 5 min rate" "reqps"
+      ''sum by (job, http_route) (rate(http_server_request_duration_seconds_count{job=~"habit-server|habit-peer"}[5m]))''
+      "{{job}} · {{http_route}}"
+    )
+    (panel 10 "HTTP duration · p95" "s"
+      ''histogram_quantile(0.95, sum by (le, job, http_route) (rate(http_server_request_duration_seconds_bucket{job=~"habit-server|habit-peer"}[5m])))''
+      "{{job}} · {{http_route}}"
+    )
+    (panel 11 "HTTP 4xx and 5xx responses · last 5 min" "short"
+      ''sum by (job, http_response_status_code) (increase(http_server_request_duration_seconds_count{job=~"habit-server|habit-peer",http_response_status_code=~"[45].."}[5m])) or on(job) (0 * process_memory_usage_bytes{job=~"habit-server|habit-peer"})''
+      "{{job}} · {{http_response_status_code}}"
+    )
+    (panel 12 "HTTP requests in progress" "short"
+      ''sum by (job) (http_server_active_requests{job=~"habit-server|habit-peer"})''
+      "{{job}}"
+    )
+    (panel 13 "CPU use · 5 min average" "suffix:cores"
+      ''rate(process_cpu_time_seconds_total{job=~"habit-server|habit-peer"}[5m])''
+      "{{job}}"
+    )
+    (panel 14 "Resident memory" "bytes"
+      ''process_memory_usage_bytes{job=~"habit-server|habit-peer"}''
+      "{{job}}"
+    )
+    (panel 15 "Event loop delay · p99" "s"
+      ''nodejs_eventloop_delay_p99_seconds{job=~"habit-server|habit-peer"}''
+      "{{job}}"
+    )
+    (panel 16 "Active operations" "short"
+      ''habit_operation_active{job=~"habit-server|habit-peer"}''
+      "{{job}} · {{operation}}"
+    )
+    (panel 17 "Operation outcomes · last 5 min" "short"
+      ''increase(habit_operation_duration_seconds_count{job=~"habit-server|habit-peer"}[5m])''
+      "{{operation}} · {{outcome}}"
+    )
+    (panel 18 "Operation duration · p95" "s"
+      ''histogram_quantile(0.95, sum by (le, operation) (rate(habit_operation_duration_seconds_bucket{job=~"habit-server|habit-peer"}[5m])))''
+      "{{operation}}"
+    )
+    (panel 19 "Peer connection retries · last 5 min" "short"
+      ''increase(habit_peer_connect_retries_total{job="habit-peer"}[5m]) or on() (0 * process_memory_usage_bytes{job="habit-peer"})''
+      "{{operation}}"
+    )
+    (panel 20 "Agent sessions" "short"
+      ''habit_agent_sessions{job="habit-server"} or on() (0 * process_memory_usage_bytes{job="habit-server"})''
+      "Sessions"
     )
   ];
   media = dashboard "homelab-media" [

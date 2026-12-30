@@ -9,6 +9,7 @@ let
   cfg = config.homelab;
   inherit (config.services) grafana prometheus;
   domain = "grafana.${cfg.domain}";
+  habitMetrics = "http://${prometheusTarget}/api/v1/otlp/v1/metrics";
   prometheusTarget = "127.0.0.1:${toString prometheus.port}";
   # Probe the backends directly so checks do not count as user traffic in Caddy.
   probes = lib.filterAttrs (_: target: target != null) {
@@ -77,7 +78,15 @@ in
     # HTTP probes need no raw sockets.
     systemd.services.prometheus-blackbox-exporter.serviceConfig.AmbientCapabilities = lib.mkForce [ ];
 
+    systemd.services.habit.environment = lib.mkIf (config.services.habit.enable or false) {
+      OTEL_EXPORTER_OTLP_METRICS_ENDPOINT = habitMetrics;
+    };
+    systemd.services.habit-peer.environment = lib.mkIf (config.services.habit.storagePeer.enable or false) {
+      OTEL_EXPORTER_OTLP_METRICS_ENDPOINT = habitMetrics;
+    };
+
     services.prometheus = {
+      extraFlags = lib.optional (config.services.habit.enable or false) "--web.enable-otlp-receiver";
       enable = true;
       listenAddress = "127.0.0.1";
       retentionTime = "30d";
