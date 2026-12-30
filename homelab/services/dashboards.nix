@@ -19,6 +19,23 @@ let
       }
     ];
   };
+  logPanel =
+    type: id: title: unit: expr: legendFormat:
+    (panel id title unit expr legendFormat)
+    // {
+      inherit type;
+      datasource = {
+        type = "loki";
+        uid = "loki";
+      };
+      targets = [
+        {
+          inherit expr legendFormat;
+          queryType = if type == "bargauge" then "instant" else "range";
+          refId = "A";
+        }
+      ];
+    };
   statusPanel =
     id: title: expr: legend:
     lib.recursiveUpdate (panel id title "short" expr legend) {
@@ -72,7 +89,7 @@ let
       item
       // {
         gridPos = {
-          w = 12;
+          w = if item.type == "logs" then 24 else 12;
           h = 8;
           x = 12 * (lib.mod index 2);
           y = 8 * (builtins.div index 2);
@@ -136,6 +153,34 @@ in
     (panel 12 "Caddy response traffic" "Bps"
       ''sum by (host) (rate(caddy_http_response_size_bytes_sum{handler="subroute"}[$__rate_interval]))''
       "{{host}}"
+    )
+    (logPanel "bargauge" 15 "Most requested public routes" "short"
+      ''topk(12, sum by (host, route) (count_over_time({job="caddy_public"}[$__range])))''
+      "{{host}} · {{route}}"
+    )
+    (panel 16 "Public requests per second" "reqps"
+      "sum by (host, route) (rate(caddy_public_requests_total[5m]))"
+      "{{host}} · {{route}}"
+    )
+    (logPanel "timeseries" 17 "Public responses by status · 5 min" "short"
+      ''sum by (host, route, status) (count_over_time({job="caddy_public"}[5m]))''
+      "{{host}} · {{route}} · {{status}}"
+    )
+    (logPanel "timeseries" 18 "Public route duration · p95" "s"
+      ''quantile_over_time(0.95, {job="caddy_public"} | json | unwrap duration | __error__="" [5m]) by (host, route)''
+      "{{host}} · {{route}}"
+    )
+    (logPanel "timeseries" 19 "Public response traffic" "Bps"
+      ''sum by (host, route) (rate({job="caddy_public"} | json | unwrap size | __error__="" [5m]))''
+      "{{host}} · {{route}}"
+    )
+    (logPanel "timeseries" 20 "404s and common scanner paths · 5 min" "short"
+      ''sum by (host, route) (count_over_time({job="caddy_public"} | status="404" or route="scanner" [5m]))''
+      "{{host}} · {{route}}"
+    )
+    (logPanel "logs" 21 "Recent public requests" "short"
+      ''{job="caddy_public"} | json | line_format "{{.host}} {{.method}} {{.route}} · {{.status}} · {{.duration}}s · {{.size}} B"''
+      ""
     )
   ];
   media = dashboard "homelab-media" [

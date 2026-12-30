@@ -62,7 +62,10 @@ let
   );
 in
 {
-  imports = [ ./media-monitoring.nix ];
+  imports = [
+    ./media-monitoring.nix
+    ./public-logs.nix
+  ];
 
   config = lib.mkIf cfg.services.monitoring.enable {
     services.caddy.globalConfig = ''
@@ -162,6 +165,13 @@ in
       provision = {
         enable = true;
         datasources.settings.datasources = [
+          {
+            name = "Loki";
+            uid = "loki";
+            type = "loki";
+            access = "proxy";
+            url = "http://127.0.0.1:3100";
+          }
           {
             name = "Prometheus";
             uid = "prometheus";
