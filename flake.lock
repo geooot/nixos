@@ -376,11 +376,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798661744,
-        "narHash": "sha256-20r6RMXPtJA7AzBvyqaJUS3fBtcWFw0v+Y3qNGilJUQ=",
+        "lastModified": 1798662609,
+        "narHash": "sha256-ESPVFjJjDys4SgExaQpanUybYd/cYIaG+8Mm5GTJ0+I=",
         "ref": "main",
-        "rev": "f0f9a2a3c23e5b758700b8c267791f34241fb162",
-        "revCount": 68,
+        "rev": "015ecc239810b4b825dbb8bfd4f77b479dea4eef",
+        "revCount": 69,
         "type": "git",
         "url": "ssh://git@github.com/geooot/habit.git"
       },
