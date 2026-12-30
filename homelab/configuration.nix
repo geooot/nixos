@@ -24,6 +24,7 @@ in
     ./services/readarr.nix
     ./services/flaresolverr.nix
     ./services/calibre.nix
+    ./services/monitoring.nix
   ];
 
   options.homelab = {
@@ -128,6 +129,11 @@ in
     };
 
     services = {
+      monitoring.enable = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Enable Grafana, Prometheus and host metrics.";
+      };
       jellyfin.enable = lib.mkOption {
         type = lib.types.bool;
         default = true;

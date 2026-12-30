@@ -45,6 +45,10 @@ in
     };
 
     services.caddy.virtualHosts = lib.mkMerge [
+      (lib.mkIf cfg.services.monitoring.enable {
+        "grafana.${cfg.domain}" =
+          mkVhost "grafana.${cfg.domain}" "127.0.0.1:${toString config.services.grafana.settings.server.http_port}";
+      })
       (lib.mkIf cfg.services.jellyfin.enable {
         "jellyfin.${cfg.domain}" = mkVhost "jellyfin.${cfg.domain}" "127.0.0.1:8096";
       })
