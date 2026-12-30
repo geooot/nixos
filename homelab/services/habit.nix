@@ -10,6 +10,11 @@
 let
   cfg = config.services.habit;
   publicHost = "habit.${config.homelab.publicDomain}";
+  logFormat = config.services.caddy.virtualHosts.${publicHost}.logFormat;
+  sanitized =
+    logFormat != null
+    && lib.hasInfix "request delete" logFormat
+    && lib.hasInfix "resp_headers delete" logFormat;
 in
 {
   imports = [ inputs.habit.nixosModules.default ];
@@ -32,7 +37,7 @@ in
     useACMEHost = publicHost;
     extraConfig = ''
       # Keep pairing room paths and MCP session headers out of access logs.
-      log_skip
+      ${lib.optionalString (!sanitized) "log_skip"}
       # Keep storage discovery and pairing off the public site.
       respond /api/storage/* 404
       header /sw.js Cloudflare-CDN-Cache-Control "no-store"
