@@ -56,23 +56,4 @@ in
       exec ${pkgs.openssh}/bin/ssh "$@"
     ''
   );
-
-  # Keep the phone's existing HTTPS origin and let localhost clients connect directly.
-  systemd.services.habit-tailscale = {
-    description = "Serve Habit over HTTPS on the tailnet";
-    wantedBy = [ "multi-user.target" ];
-    after = [
-      "tailscaled.service"
-      "habit.service"
-    ];
-    wants = [
-      "tailscaled.service"
-      "habit.service"
-    ];
-    serviceConfig = {
-      ExecStart = "${lib.getExe config.services.tailscale.package} serve --https=8443 http://127.0.0.1:${toString cfg.port}";
-      Restart = "always";
-      RestartSec = 10;
-    };
-  };
 }
