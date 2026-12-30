@@ -2,6 +2,7 @@
   config,
   inputs,
   lib,
+  options,
   pkgs,
   ...
 }:
@@ -16,7 +17,15 @@ in
   services.habit = {
     enable = true;
     port = 8788;
-    storagePeer.enable = true;
+    storagePeer =
+      { enable = true; }
+      # Keep the current pin usable until the hosted peer module reaches main.
+      // lib.optionalAttrs (lib.hasAttrByPath [ "hosted" "useExistingProfile" ] options.services.habit.storagePeer) {
+        hosted = {
+          enable = true;
+          useExistingProfile = true;
+        };
+      };
   };
 
   services.caddy.virtualHosts.${publicHost} = {
@@ -24,6 +33,8 @@ in
     extraConfig = ''
       # Keep pairing room paths and MCP session headers out of access logs.
       log_skip
+      # Keep storage discovery and pairing off the public site.
+      respond /api/storage/* 404
       header /sw.js Cloudflare-CDN-Cache-Control "no-store"
       reverse_proxy 127.0.0.1:${toString cfg.port}
     '';
